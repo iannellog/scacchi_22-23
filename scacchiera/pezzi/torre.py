@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Created on Thu Nov 14 10:10:02 2022
-
-@author: iannello
+@authors: Dario/Sofia/Maria/Alessandro
 """
 
-from Pezzo import Pezzo
+from scacchiera.pezzo import Pezzo
 
 
 class Torre(Pezzo):
@@ -16,7 +14,7 @@ class Torre(Pezzo):
 
     def __init__(self, colore, posizione=None):
         super().__init__(colore, posizione, 'Torre')
-        self.graphic_rep = '\u2656' if self.colore == 'W' else '\u265c'
+        self.graphic_rep = '\u265c' if self.colore == 'W' else '\u2656'
 
     def verifica_mossa(self, destinazione):
         """

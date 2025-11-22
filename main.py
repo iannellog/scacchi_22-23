@@ -1,100 +1,240 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
-Created on Thu Nov 10 10:42:39 2022
-
-@author: iannello
-
+@authors: Dario/Sofia/Maria/Alessandro
 """
 
-from Scacchiera import Scacchiera
-from Pezzo import Pezzo
-from Torre import Torre
+import matplotlib
+
+from scacchiera.pezzi.re import Re
+from scacchiera.pezzi.regina import Regina
+
+matplotlib.use('TkAgg')
+import matplotlib.pyplot as plt
+from scacchiera.scacchiera import Scacchiera
+from scacchiera.pezzi.torre import Torre
+from scacchiera.pezzi.alfiere import Alfiere
+from scacchiera.pezzi.cavallo import Cavallo
+from scacchiera.pezzi.pedone import Pedone
+
+# Variabili globali per la selezione
+selezione = {'partenza': None, 'destinazione': None}
+scacchiera = None  # sarà inizializzata nel main
+
+# Variabile globale per la gestione del turno di gioco
+turno = "W"
+
+def coord_da_click(event):
+    """Traduce coordinate matplotlib in coordinate scacchiera."""
+    if event.inaxes is None:
+        return None
+    col = int(round(event.xdata))
+    row = int(round(event.ydata))
+    if 0 <= col < 8 and 0 <= row < 8:
+        colonna = list('ABCDEFGH')[col]
+        riga = 8 - row
+        return [colonna, riga]
+    return None
+
+def on_click(event):
+    """Gestione click per selezionare e muovere pezzi."""
+    global selezione, scacchiera,turno
+    pos = coord_da_click(event)
+    if pos is None:
+        return
+    if selezione['partenza'] is None:
+        pezzo = scacchiera.get_pezzo(pos)
+        if pezzo is not None and pezzo.colore != turno:
+            return print(f"Non puoi muovere un pezzo del colore {pezzo.colore}")
+        if pezzo is not None:
+            selezione['partenza'] = pos
+            print(f"Selezionata partenza: {pos}")
+    else:
+        selezione['destinazione'] = pos
+        pezzo = scacchiera.get_pezzo(selezione['partenza'])
+        if pezzo and pezzo.verifica_mossa(selezione['destinazione']):
+
+            # Gestione della mossa del pedone "EN PASSANT"
+            if isinstance(pezzo, Pedone):
+                r0, c0 = selezione['partenza']
+                r1, c1 = selezione['destinazione']
+                if abs(c1 - c0) == 1 and r1 != r0:
+                    if scacchiera.get_pezzo(selezione['destinazione']) is None:
+                        casella_adiacente = [r0, c1]
+                        pedone_vicino = scacchiera.get_pezzo(casella_adiacente)
+                        if (
+                            pedone_vicino is not None
+                            and isinstance(pedone_vicino, Pedone)
+                            and pedone_vicino.colore != pezzo.colore
+                            and getattr(pedone_vicino, "ha_fatto_doppio_passo", False)
+                        ):
+                            print("Cattura en passant!")
+                            scacchiera.togli(casella_adiacente)
+
+            if scacchiera.get_pezzo(selezione['destinazione']) is not None:
+                scacchiera.togli(selezione['destinazione'])
+            scacchiera.togli(selezione['partenza'])
+            scacchiera.metti(pezzo, selezione['destinazione'])
+            turno = "B" if turno == "W" else "W"
+
+            # Controlla se il giocatore avversario è sotto scacco matto
+            colore_avversario = "B" if turno == "W" else "W"
+            if scacchiera.re_sotto_scacco_matto(colore_avversario):
+                vincitore = "Bianco" if colore_avversario == "B" else "Nero"
+                print(f"SCACCO MATTO! Il giocatore {vincitore} ha vinto!")
+                return  # Termina il gioco
+            elif scacchiera.re_sotto_scacco(colore_avversario):
+                print(f"SCACCO! Il re {colore_avversario} è sotto scacco.")
 
 
-def in_board(posizione):
-    """
-    verifica che la posizione sia all'intgerno della scacchiera
-    Parameters
-    ----------
-    posizione: coppia di coordinate
+            # Gestione della promozione del pedone
+            if isinstance(pezzo, Pedone):
+                r, c = selezione['destinazione']
+                if (pezzo.colore == "W" and r == 'H') or (pezzo.colore == "B" and r == 'A'):
+                    print("Promozione del pedone!")
+                    while True:
+                        scelta = input("Promuovi in (Q,R,B,N): ").upper()
+                        if scelta in {"Q", "R", "B", "N"}:
+                            break
+                        print("Scelta non valida.")
+                    nuovo = pezzo.promuovi(scelta)
+                    scacchiera.togli(selezione['destinazione'])
+                    scacchiera.metti(nuovo, selezione['destinazione'])
 
-    Returns
-    -------
-    bool
-        True se le coordinate corrispondono a una casella della
-        scacchiera, False altrimenti
-    """
-    return posizione[0] in {'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'} and \
-           posizione[1] in range(1, 9)
-
-
-def get_mossa():
-    """
-    acquisisce una mossa dallo standard input o termina il programma
-    La mossa deve essere fornita nel formato:
-        
-        posizione_di_partenza posizione_di_destinazione
-        
-    dove una posizione è una coppia formata da una lettera
-    in ['A', 'H'] e da una cifra in [1, 8]
-    le due posizioni devono essere separate da un solo spazio
-
-    se la lunghezza della stringa fornita in input è diversa
-    da 5 il programma viene terminato
-
-    Returns
-    -------
-    list
-        posizione di partenza
-    list
-        posizione di destinazione
-
-    """
-    while True:
-        mossa = input("Dammi la mossa: ")
-        if not len(mossa) == 5:  # l'input non è una mossa
-            exit(0)              # termina il programma
-        partenza = [mossa[0].upper(), int(mossa[1])]
-        destinazione = [mossa[3].upper(), int(mossa[4])]
-        if in_board(partenza) and in_board(destinazione):
-            return partenza, destinazione
+            print(f"Mossa: {selezione['partenza']} -> {selezione['destinazione']}")
         else:
-            print(f'La partenza e/o la destinazione della mossa {mossa} non corrispondono a caselle della scacchiera')
+            print("Mossa non valida")
+        selezione = {'partenza': None, 'destinazione': None}
+        plt.close()  # Chiudi la finestra per ridisegnare
+        scacchiera.visualizza(on_click=on_click)
 
+# Funzioni per posizionare i pezzi
+def metti_alfiere(scacchiera: Scacchiera):
+    """
+        Mette gli alfieri all'inizio della partita sulla scacchiera
+
+        Parameters
+        ----------
+        scacchiera : Scacchiera
+            scacchiera su cui mettere i pezzi
+
+        Returns
+        -------
+        None.
+    """
+    #bianchi
+    scacchiera.metti(Alfiere("B"), ['H', 3])
+    scacchiera.metti(Alfiere("B"), ['H', 6])
+    #neri
+    scacchiera.metti(Alfiere("W"), ['A', 3])
+    scacchiera.metti(Alfiere("W"), ['A', 6])
+
+def metti_torre(scacchiera: Scacchiera):
+    """
+        Mette le torri all'inizio della partita sulla scacchiera
+
+        Parameters
+        ----------
+        scacchiera : Scacchiera
+            scacchiera su cui mettere i pezzi
+
+        Returns
+        -------
+        None.
+    """
+    #bianchi
+    scacchiera.metti(Torre("W"), ['A', 1])
+    scacchiera.metti(Torre("W"), ['A', 8])
+    #neri
+    scacchiera.metti(Torre("B"), ['H', 1])
+    scacchiera.metti(Torre("B"), ['H', 8])
+
+def metti_cavallo(scacchiera: Scacchiera):
+    '''
+        Mette i cavalli all'inizio della partita sulla scacchiera
+
+        Parameters
+        ----------
+        scacchiera : Scacchiera
+            scacchiera su cui mettere i pezzi
+
+        Returns
+        -------
+        None.
+    '''
+    #bianchi
+    scacchiera.metti(Cavallo("W"), ['A', 2])
+    scacchiera.metti(Cavallo("W"), ['A', 7])
+    #neri
+    scacchiera.metti(Cavallo("B"), ['H', 2])
+    scacchiera.metti(Cavallo("B"), ['H', 7])
+
+def metti_pedone(scacchiera: Scacchiera):
+    '''
+        Mette i pedoni all'inizio della partita sulla scacchiera
+
+        Parameters
+        ----------
+        scacchiera : Scacchiera
+            scacchiera su cui mettere i pezzi
+
+        Returns
+        -------
+        None.
+    '''
+    for col in range(1, 9):
+        scacchiera.metti(Pedone("W"), ['B', col])
+    for col in range(1, 9):
+        scacchiera.metti(Pedone("B"), ['G', col])
+
+def metti_re(scacchiera: Scacchiera):
+    '''
+        Mette i re all'inizio della partita sulla scacchiera
+
+        Parameters
+        ----------
+        scacchiera : Scacchiera
+            scacchiera su cui mettere i pezzi
+
+        Returns
+        -------
+        None.
+    '''
+    #bianchi
+    scacchiera.metti(Re("W"), ['A', 5])
+
+    #neri
+    scacchiera.metti(Re("B"), ['H', 5])
+
+
+
+
+def metti_regina(scacchiera: Scacchiera):
+    '''
+        Mette le regine all'inizio della partita sulla scacchiera
+
+        Parameters
+        ----------
+        scacchiera : Scacchiera
+            scacchiera su cui mettere i pezzi
+
+        Returns
+        -------
+        None.
+    '''
+    # bianchi
+    regina1 = Regina("W")
+    scacchiera.metti(regina1, ['A', 4])
+    # neri
+    regina2 = Regina("B")
+    scacchiera.metti(regina2, ['H', 4])
 
 if __name__ == "__main__":
-    # setup del gioco
     scacchiera = Scacchiera()
-    # posizione 4 pezzi bianchi nelle prime 4 righe della colonna A
-    for i in range(1, 5):
-        p = Torre('W')
-        scacchiera.metti(p, ['A', i])
-    # posizione 4 pezzi neri nelle prime 4 righe della colonna H
-    for i in range(1, 5):
-        p = Torre('B')
-        scacchiera.metti(p, ['H', i])
+    metti_alfiere(scacchiera)
+    metti_torre(scacchiera)
+    metti_pedone(scacchiera)
 
-    scacchiera.visualizza()
-    print()
+    metti_re(scacchiera)
 
-    # inizia il gioco
-    while True:
-        while True:
-            # acquisisce mossa da fare
-            (partenza, destinazione) = get_mossa()
-            # recupera il pezzo da muovere
-            pezzo = scacchiera.get_pezzo(partenza)
-            if pezzo is None:  # la mossa parte da una casella vuota
-                print(f'La mossa non è valida: la casella di partenza è vuota')
-            elif pezzo.verifica_mossa(destinazione):  # la mossa è legale
-                break
-        # esegui mossa sulla scacchiera
-        if not scacchiera.get_pezzo(destinazione) is None:  # la casella è occupata
-            scacchiera.togli(destinazione)  # "mangia" il pezzo che occupa la casella
-        scacchiera.togli(partenza)
-        scacchiera.metti(pezzo, destinazione)
-
-        scacchiera.visualizza()
-        print()
-
+    metti_regina(scacchiera)
+    metti_cavallo(scacchiera)
+    scacchiera.visualizza(on_click=on_click)
